@@ -1,0 +1,23 @@
+# Usługa systemd: AI City startuje z serwerem i wstaje po awarii.
+[Unit]
+Description=AI City - zespol agentow Willas
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=aicity
+WorkingDirectory=/opt/ai-city
+ExecStart=/usr/bin/npm start
+Restart=on-failure
+RestartSec=10
+Environment=NODE_ENV=production
+# Ograniczenia: usługa nie może pisać poza swoim katalogiem
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/opt/ai-city
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

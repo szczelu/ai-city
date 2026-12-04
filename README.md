@@ -6,7 +6,10 @@ Panel w przeglądarce, w którym autonomiczni agenci Claude pracują dla Twojej 
 **Stan: etap 1 (wersja minimalna)** — Dyrektor + Copywriter, pliki, kolejka zatwierdzeń, Telegram, tury ręczne,
 budżet, awaryjne zatrzymanie, pełny log.
 
-## Start (jedna komenda)
+## Instalacja na serwerze (VPS)
+Zobacz [deploy/INSTALACJA-SERWER.md](deploy/INSTALACJA-SERWER.md): jedna komenda `sudo bash deploy/install.sh`.
+
+## Start lokalnie (jedna komenda)
 
 Wymagany Node.js 20+.
 
