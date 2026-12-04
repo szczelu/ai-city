@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>AI City — Willas</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="eagle" aria-hidden="true">🦅</span>
+      <div><div class="logo">AI CITY</div><div class="sub">dzielnica Willas</div></div>
+    </div>
+    <div class="status" id="status"></div>
+    <div class="actions">
+      <button id="btn-turn" class="btn neon">▶ Następna tura</button>
+      <button id="btn-stop" class="btn danger">⛔ STOP</button>
+    </div>
+  </header>
+
+  <nav class="tabs" id="tabs">
+    <button data-view="command" class="active">Dowodzenie</button>
+    <button data-view="feed">Feed na żywo</button>
+    <button data-view="approvals">Zatwierdzenia <span class="badge" id="badge-approvals"></span></button>
+    <button data-view="files">Pliki</button>
+    <button data-view="agents">Agenci</button>
+    <button data-view="costs">Koszty</button>
+  </nav>
+
+  <main>
+    <section id="view-command" class="view active">
+      <div class="grid2">
+        <div class="panel">
+          <h2>Polecenie dla Dyrektora</h2>
+          <form id="task-form">
+            <textarea id="task-text" rows="4" placeholder="Np. Przygotuj opis aukcji na Allegro dla kubka termicznego 500 ml i odpowiedź dla klienta pytającego o czas dostawy."></textarea>
+            <div class="row"><button class="btn neon" type="submit">Dodaj polecenie</button>
+            <label class="hint"><input type="checkbox" id="task-run" checked> od razu uruchom turę</label></div>
+          </form>
+          <h2>Polecenia</h2>
+          <div id="tasks" class="list"></div>
+        </div>
+        <div class="panel">
+          <h2>Zespół Willas</h2>
+          <div id="team" class="team"></div>
+          <h2>Raporty z tur</h2>
+          <div id="turns" class="list"></div>
+        </div>
+      </div>
+    </section>
+
+    <section id="view-feed" class="view"><div class="panel"><h2>Działania agentów (na żywo)</h2><div id="feed" class="feed"></div></div></section>
+
+    <section id="view-approvals" class="view">
+      <div class="panel">
+        <h2>Kolejka zatwierdzeń</h2>
+        <p class="hint">Każda akcja ze skutkiem na zewnątrz czeka tutaj (i na Twoim telefonie). Zatwierdzona akcja wykonuje się dokładnie w tej treści, którą widzisz.</p>
+        <div id="approvals" class="list"></div>
+      </div>
+    </section>
+
+    <section id="view-files" class="view">
+      <div class="grid2">
+        <div class="panel"><h2>Workspace</h2><div id="files" class="list files"></div></div>
+        <div class="panel"><h2 id="file-title">Podgląd</h2><pre id="file-content" class="preview">Wybierz plik.</pre></div>
+      </div>
+    </section>
+
+    <section id="view-agents" class="view">
+      <div class="grid2">
+        <div class="panel">
+          <h2>Edytor agenta</h2>
+          <select id="agent-select"></select>
+          <textarea id="agent-yaml" class="code" rows="28" spellcheck="false"></textarea>
+          <div class="row"><button id="agent-save" class="btn neon">Zapisz</button><span id="agent-msg" class="hint"></span></div>
+        </div>
+        <div class="panel">
+          <h2>Dostępne narzędzia</h2>
+          <div id="tools" class="list"></div>
+        </div>
+      </div>
+    </section>
+
+    <section id="view-costs" class="view"><div class="panel"><h2>Koszty i tokeny</h2><div id="costs"></div></div></section>
+  </main>
+
+  <dialog id="agent-dialog"><div id="agent-detail"></div><form method="dialog"><button class="btn">Zamknij</button></form></dialog>
+
+  <dialog id="login-dialog">
+    <form id="login-form"><h2>AI City — logowanie</h2><input type="password" id="login-pass" placeholder="Hasło panelu" autofocus>
+    <button class="btn neon" type="submit">Wejdź</button><p id="login-msg" class="hint"></p></form>
+  </dialog>
+
+  <script type="module" src="/app.js"></script>
+</body>
+</html>

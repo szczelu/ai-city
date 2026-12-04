@@ -1,0 +1,22 @@
+# Zasady bezpieczeństwa i limity. Edytowalne ręcznie; zmiany działają od następnej tury.
+
+budget:
+  daily_warn_pln: 10       # po przekroczeniu: ostrzeżenie na telefon
+  daily_hard_pln: 20       # twardy stop: żadnych wywołań API do północy (Europe/Warsaw)
+  usd_pln: 3.70            # kurs do przeliczania kosztów API (USD) na złotówki
+  call_reserve_pln: 0.30   # zapas: nie zaczynaj wywołania, jeśli zostało mniej
+
+limits:
+  max_steps_per_turn: 40   # łączna liczba wywołań modelu w jednej turze (wszyscy agenci)
+  max_tool_calls_per_step: 8
+  max_file_read_bytes: 200000
+  max_file_write_bytes: 500000
+  delegation_depth: 1      # Dyrektor → wykonawca; wykonawcy nie delegują dalej
+
+memory:
+  keep_recent: 12          # tyle najnowszych wpisów zostaje w całości
+  summarize_when_over: 24  # powyżej tej liczby starsze wpisy są streszczane
+
+approvals:
+  # Narzędzia z klasą 'external' ZAWSZE czekają na zatwierdzenie (wymuszone w kodzie).
+  expire_hours: 72
