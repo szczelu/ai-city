@@ -9,7 +9,7 @@ export interface LlmRequest {
   model: string;
   system: string;
   messages: Anthropic.Beta.BetaMessageParam[];
-  tools: Anthropic.Beta.BetaTool[];
+  tools: Anthropic.Beta.BetaToolUnion[];
   effort: Effort;
   maxTokens: number;
   /** Wymuszony format odpowiedzi (structured outputs, JSON Schema). */

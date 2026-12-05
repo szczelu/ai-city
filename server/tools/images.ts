@@ -1,7 +1,19 @@
 import { z } from 'zod';
 import { renderChart } from '../images/charts.ts';
 import { runImageJob } from '../images/router.ts';
+import fs from 'node:fs';
+import { env, policy } from '../config.ts';
 import { registerTool } from './registry.ts';
+
+/** Grafik pilnuje miejsca na dysku: poniżej progu nie generuje nowych plików. */
+export function diskCheck(): string | null {
+  try {
+    const st = fs.statfsSync(env.workspaceDir);
+    const freeGb = (st.bavail * st.bsize) / 1024 ** 3;
+    const min = policy().disk.min_free_gb;
+    return freeGb < min ? `Za mało miejsca na dysku: ${freeGb.toFixed(1)} GB wolne (minimum ${min} GB). Zgłoś Szefowi — trzeba posprzątać stare pliki.` : null;
+  } catch { return null; }
+}
 
 registerTool({
   name: 'generate_image',
@@ -18,7 +30,7 @@ registerTool({
     required_text: z.string().max(300).optional().describe('Dokładny tekst, który ma się znaleźć na obrazie (sprawdzany znak po znaku)'),
     name: z.string().min(2).max(60).describe('Krótka nazwa pliku, np. "kubek-termiczny-glowne"'),
   }),
-  run: async (i, ctx) => runImageJob({
+  run: async (i, ctx) => diskCheck() ? { content: diskCheck()!, isError: true } : runImageJob({
     agentId: ctx.agentId, turnId: ctx.turnId, brief: i.brief, prompt: i.prompt, purpose: i.purpose,
     quality: i.quality, aspect: i.aspect, name: i.name, requiredText: i.required_text,
   }),
@@ -40,6 +52,8 @@ registerTool({
     source: z.string().min(2).describe('Skąd pochodzą dane (plik, analiza, źródło) — pojawi się na wykresie'),
   }),
   run: async (i, ctx) => {
+    const full = diskCheck();
+    if (full) return { content: full, isError: true };
     const r = await renderChart(i, { agentId: ctx.agentId, turnId: ctx.turnId });
     return `Wykres gotowy: ${r.png} (oraz wersja wektorowa ${r.svg}).`;
   },

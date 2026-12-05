@@ -2,6 +2,7 @@ import type Anthropic from '@anthropic-ai/sdk';
 import { z } from 'zod';
 import { logAction } from '../core/audit.ts';
 import { createApproval } from '../approvals/queue.ts';
+import { securityAlarm } from '../notify/alerts.ts';
 
 export type Risk = 'internal' | 'external';
 
@@ -32,7 +33,20 @@ export interface ExternalTool<S extends z.ZodType = z.ZodType> extends BaseTool<
   describe: (input: z.infer<S>) => { title: string; summary: string };
   execute: (input: z.infer<S>, meta: { approvalId: number; agentId: string }) => Promise<string>;
 }
+/** Narzędzie serwerowe Anthropic (np. web_search): wykonuje je API, my tylko je deklarujemy i logujemy. */
+export interface ServerTool {
+  name: string;
+  risk: 'server';
+  description: string;
+  spec: () => Anthropic.Beta.BetaToolUnion;
+}
 export type ToolDef = InternalTool<any> | ExternalTool<any>;
+const serverTools = new Map<string, ServerTool>();
+export function registerServerTool(def: Omit<ServerTool, 'risk'>): void {
+  if (serverTools.has(def.name)) throw new Error(`Narzędzie ${def.name} już zarejestrowane`);
+  serverTools.set(def.name, { ...def, risk: 'server' });
+}
+export const isServerTool = (name: string) => serverTools.has(name);
 
 const tools = new Map<string, ToolDef>();
 
@@ -41,11 +55,13 @@ export function registerTool<S extends z.ZodType>(def: InternalTool<S> | Externa
   tools.set(def.name, def as ToolDef);
 }
 export const getTool = (name: string) => tools.get(name);
-export const toolNames = () => [...tools.keys()].sort();
-export const toolCatalog = () => [...tools.values()].map((t) => ({ name: t.name, risk: t.risk, description: t.description }));
+export const toolNames = () => [...tools.keys(), ...serverTools.keys()].sort();
+export const toolCatalog = () => [...tools.values(), ...serverTools.values()].map((t) => ({ name: t.name, risk: t.risk, description: t.description }));
 
-export function toolSpecs(names: string[]): Anthropic.Beta.BetaTool[] {
-  return names.map((n) => {
+export function toolSpecs(names: string[]): Anthropic.Beta.BetaToolUnion[] {
+  return names.map((n): Anthropic.Beta.BetaToolUnion => {
+    const st = serverTools.get(n);
+    if (st) return st.spec();
     const t = tools.get(n);
     if (!t) throw new Error(`Nieznane narzędzie: ${n}`);
     const schema = z.toJSONSchema(t.schema) as Record<string, unknown>;
@@ -68,6 +84,7 @@ export async function invokeTool(name: string, rawInput: unknown, ctx: ToolConte
   const tool = tools.get(name);
   if (!tool || !allowed.includes(name)) {
     logAction({ turnId: ctx.turnId, agentId: ctx.agentId, type: 'tool_blocked', tool: name, summary: `Zablokowano: agent nie ma uprawnień do "${name}"` });
+    securityAlarm(`Agent ${ctx.agentId} próbował użyć narzędzia bez uprawnień: "${name}". Zablokowano.`, `tool:${ctx.agentId}:${name}`);
     return { content: `Brak uprawnień do narzędzia "${name}".`, isError: true };
   }
   const parsed = tool.schema.safeParse(rawInput);
@@ -93,6 +110,9 @@ export async function invokeTool(name: string, rawInput: unknown, ctx: ToolConte
   } catch (e: any) {
     if (e?.name === 'StoppedError' || e?.name === 'BudgetError') throw e;
     const msg = e?.message ?? String(e);
+    if (e?.name === 'PathGuardError') {
+      securityAlarm(`Agent ${ctx.agentId} próbował wyjść poza folder roboczy (${name}): ${msg}. Zablokowano.`, `path:${ctx.agentId}`);
+    }
     logAction({ turnId: ctx.turnId, agentId: ctx.agentId, type: 'tool_result', tool: name, summary: `Błąd: ${msg}` });
     return { content: `Błąd narzędzia: ${msg}`, isError: true };
   }

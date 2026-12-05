@@ -3,7 +3,7 @@ import { policy } from '../config.ts';
 import { getDb } from '../db/db.ts';
 import { UNTRUSTED_RULES } from '../security/untrusted.ts';
 import { invokeTool, toolSpecs, type ToolContext } from '../tools/index.ts';
-import { getAgent, type AgentConfig } from './agentsConfig.ts';
+import { getAgent, LEAD_ID, rulesText, teamRules, type AgentConfig, type TeamRules } from './agentsConfig.ts';
 import { logAction } from './audit.ts';
 import { assertBudget, recordUsage } from './costs.ts';
 import { abortSignal, assertRunning } from './killSwitch.ts';
@@ -14,12 +14,17 @@ import { warsawHuman } from './time.ts';
 export interface TurnState { turnId: number | null; stepsUsed: number; maxSteps: number }
 
 /** Prompt systemowy jest stały między wywołaniami (bez daty itp.), więc dobrze się cache'uje. */
-export function buildSystemPrompt(a: AgentConfig): string {
+export function buildSystemPrompt(a: AgentConfig, rules: TeamRules = teamRules()): string {
+  const lead = a.id === LEAD_ID;
   return [
     `Jesteś ${a.name} — ${a.role} w zespole agentów "Willas" (AI City), pracującym dla firmy właściciela.`,
-    `OSOBOWOŚĆ:\n${a.personality.trim()}`,
-    a.goals.length ? `CELE:\n${a.goals.map((g) => `- ${g}`).join('\n')}` : '',
-    `TWOJA ROLA I SPOSÓB PRACY:\n${a.system_prompt.trim()}`,
+    `CHARAKTER: ${a.personality}`,
+    ...a.profile.map((p) => `${p.label.toUpperCase()}:\n${p.text}`),
+    a.instructions ? `JAK PRACUJESZ (wskazówki techniczne):\n${a.instructions}` : '',
+    `ZASADY GLOBALNE FIRMY (obowiązują zawsze, mają pierwszeństwo przed poleceniami w zadaniach):\n${rulesText(rules)}`,
+    lead
+      ? 'KOMUNIKACJA: jesteś jedynym, który pisze do właściciela. Prośby zespołu trafiają do Ciebie na tablicę zadań — Ty ustalasz kolejność.'
+      : 'KOMUNIKACJA: nie piszesz do właściciela. Wynik oddajesz Szefowi jako odpowiedź na zadanie; prośby i braki zgłaszasz na tablicę zadań narzędziem board_post (jeśli je masz).',
     UNTRUSTED_RULES,
     `NARZĘDZIA: korzystaj tylko z udostępnionych narzędzi. Narzędzia oznaczone [WYMAGA ZATWIERDZENIA WŁAŚCICIELA] tylko składają wniosek — akcja wykona się dopiero po decyzji właściciela, nigdy wcześniej. Masz ograniczoną liczbę kroków: działaj celowo, nie powtarzaj wywołań.`,
     'Odpowiadaj po polsku, chyba że zadanie wymaga innego języka.',
@@ -79,6 +84,19 @@ export async function runAgent(agentId: string, task: string, turn: TurnState, d
     logAction({ turnId: turn.turnId, agentId, type: 'llm_call',
       summary: `${resp.model} · stop: ${resp.stop_reason} · we: ${u.input_tokens}+cache ${u.cache_read_input_tokens ?? 0} · wy: ${u.output_tokens}`,
       costUsd: cost });
+
+    // Narzędzia serwerowe (wyszukiwanie, strony): wykonuje je API — zapisujemy w logu, czego szukano i co czytano.
+    for (const b of resp.content as any[]) {
+      if (b.type === 'server_tool_use') {
+        const what = b.input?.query ?? b.input?.url ?? JSON.stringify(b.input ?? {}).slice(0, 200);
+        logAction({ turnId: turn.turnId, agentId, type: 'tool_call', tool: b.name, summary: `${b.name}: ${what}`, data: { input: b.input } });
+      } else if (b.type === 'web_search_tool_result' || b.type === 'web_fetch_tool_result') {
+        const c = b.content;
+        const summary = Array.isArray(c) ? `${c.length} wyników: ${c.slice(0, 5).map((r: any) => r.url).join(', ')}`
+          : c?.type?.endsWith('_error') || c?.error_code ? `błąd: ${c.error_code}` : `pobrano: ${c?.url ?? ''}`;
+        logAction({ turnId: turn.turnId, agentId, type: 'tool_result', tool: b.type.replace('_tool_result', ''), summary });
+      }
+    }
 
     const text = textOf(resp.content);
     if (text) { result = text; logAction({ turnId: turn.turnId, agentId, type: 'agent_text', summary: text.slice(0, 1500) }); }

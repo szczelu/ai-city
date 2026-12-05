@@ -4,7 +4,7 @@ import { getAgent } from '../core/agentsConfig.ts';
 import { addMemory } from '../core/memory.ts';
 import { emit } from '../core/events.ts';
 import { getDb, nowIso } from '../db/db.ts';
-import { notifyOwner } from '../notify/telegram.ts';
+import { logAction } from '../core/audit.ts';
 import { registerTool } from './registry.ts';
 
 registerTool({
@@ -12,7 +12,7 @@ registerTool({
   risk: 'internal',
   description: 'Przekazuje zadanie członkowi zespołu i czeka na jego wynik. Opisz cel, oczekiwany rezultat i gdzie zapisać pliki.',
   schema: z.strictObject({
-    agent_id: z.string().describe('Identyfikator agenta, np. "copywriter"'),
+    agent_id: z.string().describe('Identyfikator agenta, np. "grafik", "analityk", "marketingowiec", "ksiegowy"'),
     task: z.string().min(10).describe('Pełny opis zadania'),
   }),
   run: async ({ agent_id, task }, ctx) => {
@@ -29,13 +29,12 @@ registerTool({
 registerTool({
   name: 'report_to_owner',
   risk: 'internal',
-  description: 'Wysyła właścicielowi raport z tury (panel + telefon). Wywołaj raz, na końcu tury.',
+  description: 'Zapisuje raport z tury dla właściciela (panel; raporty 08:00 i 20:00 idą też na Telegram). Wywołaj raz, na końcu tury.',
   schema: z.strictObject({ summary: z.string().min(10).describe('Raport po polsku: co zrobiono, co czeka na decyzję, co dalej') }),
   run: async ({ summary }, ctx) => {
     if (ctx.turnId) getDb().prepare('UPDATE turns SET summary = ? WHERE id = ?').run(summary, ctx.turnId);
-    await notifyOwner(`📋 Raport Dyrektora (tura #${ctx.turnId ?? '-'})\n\n${summary}`);
     emit({ type: 'turn', turn: { id: ctx.turnId, summary } });
-    return 'Raport przekazany właścicielowi.';
+    return 'Raport zapisany.';
   },
 });
 
@@ -64,5 +63,32 @@ registerTool({
   run: async ({ note }, ctx) => {
     addMemory(ctx.agentId, note, 'note');
     return 'Zapisano w pamięci.';
+  },
+});
+
+const BOARD_PER_TURN = 3;
+
+registerTool({
+  name: 'board_post',
+  risk: 'internal',
+  description: 'Zgłasza prośbę lub zadanie na wspólną tablicę zadań (do Szefa). Użyj, gdy potrzebujesz pracy innego agenta, danych albo decyzji. Szef ustali priorytet w następnej turze.',
+  schema: z.strictObject({
+    text: z.string().min(10).max(2000).describe('Czego potrzebujesz i po co (konkretnie)'),
+    priority: z.enum(['niski', 'normalny', 'wysoki']).default('normalny'),
+    for_agent: z.string().optional().describe('Kto według Ciebie powinien to zrobić (opcjonalnie)'),
+  }),
+  run: async ({ text, priority, for_agent }, ctx) => {
+    const db = getDb();
+    if (ctx.turnId) {
+      const n = (db.prepare(`SELECT COUNT(*) AS n FROM tasks WHERE created_by = ? AND source = 'zespol' AND created_at >= (SELECT started_at FROM turns WHERE id = ?)`)
+        .get(ctx.agentId, ctx.turnId) as { n: number }).n;
+      if (n >= BOARD_PER_TURN) return { content: `Limit ${BOARD_PER_TURN} zgłoszeń na turę — połącz prośby w jedną.`, isError: true };
+    }
+    const info = db.prepare(`INSERT INTO tasks(created_at, updated_at, source, text, status, created_by, priority, for_agent) VALUES (?,?, 'zespol', ?, 'queued', ?, ?, ?)`)
+      .run(nowIso(), nowIso(), text, ctx.agentId, priority, for_agent ?? null);
+    const id = Number(info.lastInsertRowid);
+    logAction({ turnId: ctx.turnId, agentId: ctx.agentId, type: 'board_post', summary: `Zgłoszenie #${id} (${priority}): ${text.slice(0, 200)}` });
+    emit({ type: 'task', task: { id, status: 'queued' } });
+    return `Zgłoszenie #${id} jest na tablicy zadań. Szef zajmie się nim w następnej turze.`;
   },
 });

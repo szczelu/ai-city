@@ -7,7 +7,7 @@
 max_attempts: 4               # pętla jakości: maks. prób na jedno zadanie
 pass_score: 8                 # ocena 1–10 od Claude z wizją; od tej wartości obraz jest "bardzo dobry"
 judge_model: claude-sonnet-5-5
-daily_budget_pln: 5           # osobny dzienny limit na obrazy (liczy się też do ogólnego limitu z policy.yaml)
+daily_budget_usd: 5           # osobny dzienny limit na obrazy (liczy się też do budżetu dziennego z config/agents.yaml)
 
 # cel → jakość → model.  Cele:
 #   sketch     – szkice i testy: najtańszy model

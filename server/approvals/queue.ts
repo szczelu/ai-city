@@ -1,3 +1,4 @@
+import { securityAlarm } from '../notify/alerts.ts';
 import crypto from 'node:crypto';
 import { policy } from '../config.ts';
 import { logAction } from '../core/audit.ts';
@@ -86,7 +87,10 @@ export async function decide(id: number, decision: 'approve' | 'reject', via: st
     let status: ApprovalStatus = 'executed';
     let result: string;
     try {
-      if (hashOf(row0.tool, row0.payload) !== row0.payload_hash) throw new Error('Suma kontrolna się nie zgadza — treść wniosku została zmieniona.');
+      if (hashOf(row0.tool, row0.payload) !== row0.payload_hash) {
+        securityAlarm(`Wniosek #${id}: suma kontrolna się nie zgadza — treść zmieniono po złożeniu. Nie wykonano.`, `hash:${id}`);
+        throw new Error('Suma kontrolna się nie zgadza — treść wniosku została zmieniona.');
+      }
       const tool = getTool(row0.tool);
       if (!tool || tool.risk !== 'external') throw new Error(`Brak wykonawcy dla ${row0.tool}.`);
       const input = tool.schema.parse(JSON.parse(row0.payload));

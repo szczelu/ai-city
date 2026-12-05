@@ -60,9 +60,9 @@ test('model i prompt każdej próby są zapisane w logu akcji', () => {
 });
 
 test('dzienny limit na obrazy: generowanie zatrzymuje się łagodnie', async () => {
-  // symulujemy wcześniejsze wydatki na obrazy: 1,30 $ ≈ 4,81 zł z limitu 5 zł
+  // symulujemy wcześniejsze wydatki na obrazy: 4,98 $ z limitu 5 $
   getDb().prepare(`INSERT INTO images(ts, day, job_id, purpose, quality, provider, model, attempt, prompt, path, cost_usd) VALUES (?,?,?,?,?,?,?,?,?,?,?)`)
-    .run(nowIso(), warsawDate(), 'stare', 'sales', 'high', 'gemini', 'x', 1, 'x', 'x.png', 1.3);
+    .run(nowIso(), warsawDate(), 'stare', 'sales', 'high', 'gemini', 'x', 1, 'x', 'x.png', 4.98);
   const out = await runImageJob(job({ name: 'ponad-limit' }));
   assert.match(out, /Nie wygenerowano obrazu\. Dzienny limit na obrazy/);
 });

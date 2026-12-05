@@ -5,9 +5,9 @@ import fastifyCookie from '@fastify/cookie';
 import fastifyStatic from '@fastify/static';
 import { env, ROOT } from '../config.ts';
 import { decide, getApproval, listApprovals } from '../approvals/queue.ts';
-import { getAgent, getAgentYaml, listAgents, saveAgentYaml } from '../core/agentsConfig.ts';
+import { getAgent, getTeamYaml, LEAD_ID, listAgents, saveTeamYaml, teamRules } from '../core/agentsConfig.ts';
 import { logAction, recentActions } from '../core/audit.ts';
-import { budgetStatus, costReport, imageBudgetStatus } from '../core/costs.ts';
+import { budgetDecision, budgetStatus, costReport, imageBudgetStatus } from '../core/costs.ts';
 import { bus, emit } from '../core/events.ts';
 import { isStopped, resumeAll, stopAll } from '../core/killSwitch.ts';
 import { isMock } from '../core/llm.ts';
@@ -52,6 +52,7 @@ export function stateSnapshot() {
     imageMode: imageMock() ? 'mock' : 'real',
     pendingApprovals: listApprovals('pending').length,
     telegram: telegramEnabled(),
+    lead: LEAD_ID,
     agents: listAgents().map((a) => ({ id: a.id, name: a.name, role: a.role, avatar: a.avatar, color: a.color, enabled: a.enabled, model: a.model })),
   };
 }
@@ -88,9 +89,19 @@ export async function buildServer(): Promise<FastifyInstance> {
 
   // ── Polecenia i tury ──
   app.get('/api/tasks', async () => listTasks());
-  app.post<{ Body: { text: string } }>('/api/tasks', async (req) => createTask(String(req.body?.text ?? ''), 'panel'));
+  app.post<{ Body: { text: string; priority?: string } }>('/api/tasks', async (req) => {
+    const p = req.body?.priority;
+    return createTask(String(req.body?.text ?? ''), 'panel', p === 'wysoki' || p === 'niski' ? p : 'normalny');
+  });
   app.get('/api/turns', async () => listTurns());
   app.post('/api/turn', async () => ({ message: startTurnInBackground('manual') }));
+
+  // ── Budżet: decyzja po przekroczeniu (to samo co przyciski na Telegramie) ──
+  app.post<{ Params: { decision: string } }>('/api/budget/:decision', async (req, reply) => {
+    const d = req.params.decision;
+    if (d !== 'raise' && d !== 'keep') return reply.code(400).send({ error: 'Nieznana decyzja' });
+    return { message: budgetDecision(d, 'panel') };
+  });
 
   // ── Awaryjne zatrzymanie ──
   app.post('/api/stop', async () => { stopAll('przycisk w panelu', 'panel'); return { ok: true }; });
@@ -144,13 +155,15 @@ export async function buildServer(): Promise<FastifyInstance> {
   app.get('/api/tools', async () => toolCatalog());
   app.get<{ Params: { id: string } }>('/api/agents/:id', async (req) => {
     const a = getAgent(req.params.id);
-    return { config: a, yaml: getAgentYaml(a.id), memory: memoryForUi(a.id), actions: recentActions({ agentId: a.id, limit: 40 }) };
+    return { config: a, memory: memoryForUi(a.id), actions: recentActions({ agentId: a.id, limit: 40 }) };
   });
-  app.put<{ Params: { id: string }; Body: { yaml: string } }>('/api/agents/:id', async (req) => {
-    const cfg = saveAgentYaml(req.params.id, String(req.body?.yaml ?? ''), toolNames());
-    logAction({ type: 'config', agentId: cfg.id, summary: `Zmieniono konfigurację agenta ${cfg.name} (panel)` });
+  // Cały zespół: config/agents.yaml (zasady globalne + agenci) — edycja z panelu, z walidacją i kopią poprzedniej wersji
+  app.get('/api/team', async () => ({ yaml: getTeamYaml(), rules: teamRules(), agents: listAgents() }));
+  app.put<{ Body: { yaml: string } }>('/api/team', async (req) => {
+    const team = saveTeamYaml(String(req.body?.yaml ?? ''), toolNames());
+    logAction({ type: 'config', summary: `Zmieniono config/agents.yaml (panel): ${team.agents.length} agentów` });
     emit({ type: 'state' });
-    return cfg;
+    return { ok: true, agents: team.agents.length };
   });
 
   // ── Koszty ──

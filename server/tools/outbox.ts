@@ -3,7 +3,7 @@ import { env } from '../config.ts';
 import { safeWriteFile } from '../security/pathGuard.ts';
 import { registerTool } from './registry.ts';
 
-const CHANNELS = ['email', 'allegro', 'aliexpress', 'telegram', 'inne'] as const;
+const CHANNELS = ['email', 'shopify', 'instagram', 'facebook', 'tiktok', 'allegro', 'aliexpress', 'telegram', 'inne'] as const;
 
 registerTool({
   name: 'request_send_message',

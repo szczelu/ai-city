@@ -72,8 +72,24 @@ export function getDb(): Database.Database {
   if (!db) {
     db = new Database(path.join(env.dataDir, 'ai-city.sqlite'));
     db.exec(SCHEMA);
+    migrate(db);
   }
   return db;
+}
+
+/** Dodaje kolumny z nowszych wersji do istniejącej bazy (bez utraty danych). */
+function migrate(d: Database.Database): void {
+  const add = (table: string, col: string, def: string) => {
+    const cols = (d.prepare(`PRAGMA table_info(${table})`).all() as { name: string }[]).map((c) => c.name);
+    if (!cols.includes(col)) d.exec(`ALTER TABLE ${table} ADD COLUMN ${col} ${def}`);
+  };
+  // wspólna tablica zadań: kto zgłosił, priorytet, dla kogo
+  add('tasks', 'created_by', "TEXT NOT NULL DEFAULT 'wlasciciel'");
+  add('tasks', 'priority', "TEXT NOT NULL DEFAULT 'normalny'");
+  add('tasks', 'for_agent', 'TEXT');
+  // wyszukiwania w sieci liczone osobno ($ za wyszukiwanie)
+  add('llm_usage', 'web_searches', 'INTEGER NOT NULL DEFAULT 0');
+  add('llm_usage', 'web_fetches', 'INTEGER NOT NULL DEFAULT 0');
 }
 
 export function getSetting(key: string): string | null {

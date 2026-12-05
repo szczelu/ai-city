@@ -11,3 +11,9 @@ export function warsawHuman(d: Date = new Date()): string {
     timeZone: TZ, weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit',
   }).format(d);
 }
+
+/** Godzina HH:MM w strefie Europe/Warsaw. */
+export function warsawHM(d: Date = new Date()): string {
+  return new Intl.DateTimeFormat('pl-PL', { timeZone: TZ, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(d);
+}
+export const minutesOf = (hm: string) => Number(hm.slice(0, 2)) * 60 + Number(hm.slice(3, 5));

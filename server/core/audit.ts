@@ -8,7 +8,8 @@ import { warsawDate } from './time.ts';
 export type ActionType =
   | 'turn_start' | 'turn_end' | 'llm_call' | 'agent_text' | 'tool_call' | 'tool_result' | 'tool_blocked'
   | 'approval_requested' | 'approval_decided' | 'approval_executed' | 'approval_failed'
-  | 'budget' | 'kill_switch' | 'memory' | 'owner_command' | 'notify' | 'config' | 'error' | 'system';
+  | 'budget' | 'kill_switch' | 'memory' | 'owner_command' | 'notify' | 'config' | 'error' | 'system'
+  | 'alarm' | 'report' | 'board_post';
 
 export interface ActionInput {
   turnId?: number | null;

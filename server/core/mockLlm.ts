@@ -58,7 +58,7 @@ export async function mockCreateMessage(req: LlmRequest, signal: AbortSignal): P
     const scripted = process.env.MOCK_JUDGE_SCORES?.split(',').map(Number);
     const score = scripted ? scripted[Math.min(attempt, scripted.length) - 1] : attempt === 1 ? 6 : 9;
     const verdict = {
-      score, matches_prompt: score >= 8, text_correct: score >= 8,
+      score, matches_prompt: score >= 8, text_correct: score >= 8, brand_ok: true,
       defects: score >= 8 ? [] : ['(DEMO) produkt zbyt mały w kadrze', '(DEMO) za ciemne tło'],
       improved_prompt: `${firstUserText(req).match(/PROMPT:\n([\s\S]*?)\n\n/)?.[1] ?? 'obraz'} — produkt na pierwszym planie, jasne tło, miękkie światło (poprawka ${attempt})`,
       verdict: score >= 8 ? 'Bardzo dobry (DEMO)' : 'Do poprawy (DEMO)',
@@ -67,38 +67,46 @@ export async function mockCreateMessage(req: LlmRequest, signal: AbortSignal): P
   }
   if (!req.tools.length) {
     // streszczanie pamięci
-    return msg(req, [text('Streszczenie (demo): agent wykonał serię zadań copywriterskich i organizacyjnych.')], 'end_turn');
+    return msg(req, [text('Streszczenie (demo): agent wykonał serię zadań dla zespołu.')], 'end_turn');
   }
   const step = req.messages.filter((m) => m.role === 'assistant').length;
   const task = taskSection(firstUserText(req));
 
-  if (req.agentId === 'dyrektor') {
-    const ownerTask = (/Polecenie #\d+[^:]*:\s*(.+)/.exec(task)?.[1] ?? task).slice(0, 300);
-    const visual = /grafik|obraz|zdjęci|wykres|baner|miniatur/i.test(ownerTask);
+  if (req.agentId === 'szef') {
+    const scheduled = /RAPORT ZAPLANOWANY/.test(task);
+    const ownerTask = (/#\d+ \[[^\]]+\] \([^)]*\): (.+)/.exec(task)?.[1] ?? '').slice(0, 300);
+    if (scheduled && !ownerTask) {
+      if (step === 0) {
+        const facts = /Fakty policzone przez system[^\n]*\n([\s\S]*)$/.exec(task)?.[1] ?? '';
+        return msg(req, [tool('report_to_owner', { summary: `Raport (DEMO).\n${facts.trim()}\nPlan: kontynuujemy zadania z tablicy.` })], 'tool_use');
+      }
+      return msg(req, [text('Raport gotowy.')], 'end_turn');
+    }
+    const route = /grafik|obraz|zdjęci|wykres|baner|miniatur|logo/i.test(ownerTask) ? ['grafik', 'Neon (Grafik)']
+      : /analiz|rynek|rynk|trend|opłaca|sprzedawać|marż|zbadaj|konkurenc/i.test(ownerTask) ? ['analityk', 'Radar (Analityk)']
+      : /koszt|budżet|zysk|oszczęd|finans|wydatk/i.test(ownerTask) ? ['ksiegowy', 'Liczydło (Księgowy)']
+      : ['marketingowiec', 'Megafon (Marketingowiec)'];
     if (step === 0) {
       return msg(req, [
-        text(visual ? 'Przyjąłem polecenie. To zadanie dla Grafika.' : 'Przyjąłem polecenie. Przekazuję je Copywriterowi.'),
-        visual
-          ? tool('delegate_task', { agent_id: 'grafik', task: `Na podstawie polecenia właściciela: „${ownerTask}” przygotuj grafikę sprzedażową oraz wykres. Zapisz w workspace.` })
-          : tool('delegate_task', { agent_id: 'copywriter', task: `Na podstawie polecenia właściciela: „${ownerTask}” przygotuj krótki tekst i projekt wiadomości do klienta. Tekst zapisz w folderze teksty/.` }),
+        text(`Przyjąłem. Zadanie dla: ${route[1]}.`),
+        tool('delegate_task', { agent_id: route[0], task: `Na podstawie polecenia właściciela: „${ownerTask}” — wykonaj zadanie, pliki zapisz w workspace, wynik opisz krótko.` }),
       ], 'tool_use');
     }
     if (step === 1) {
       const res = lastToolResult(req);
-      const who = visual ? 'Grafik' : 'Copywriter';
-      return msg(req, [tool('report_to_owner', { summary: `Tura (DEMO). ${who} wykonał zadanie: ${res.slice(0, 600)}\nNastępny krok: ${visual ? 'obejrzyj wyniki w Galerii.' : 'Twoja decyzja w kolejce zatwierdzeń.'}` })], 'tool_use');
+      return msg(req, [tool('report_to_owner', { summary: `Tura (DEMO). ${route[1]} wykonał zadanie: ${res.slice(0, 600)}` })], 'tool_use');
     }
-    return msg(req, [text('Raport wysłany. Kończę turę.')], 'end_turn');
+    return msg(req, [text('Raport zapisany. Kończę turę.')], 'end_turn');
   }
 
-  if (req.agentId === 'copywriter') {
+  if (req.agentId === 'marketingowiec') {
     const name = `teksty/${slug(task.replace(/^Na podstawie polecenia właściciela:\s*/, ''))}.md`;
     if (step === 0) {
       return msg(req, [
-        text('Piszę szkic.'),
+        text('Piszę tekst.'),
         tool('files_write', {
           path: name,
-          content: `# Szkic (DEMO)\n\nByć albo nie być — oto jest pytanie, które zadaje sobie każdy, kto jeszcze nie ma naszego produktu.\n\nZadanie: ${task}\n`,
+          content: `# Szkic (DEMO)\n\nNie każdy poranek zasługuje na zwykły kubek. Ten zatrzymuje ciepło dłużej niż rozmowa przy kawie — matowa czerń, stal, 500 ml spokoju.\n\nZadanie: ${task}\n`,
         }),
       ], 'tool_use');
     }
@@ -110,8 +118,42 @@ export async function mockCreateMessage(req: LlmRequest, signal: AbortSignal): P
       })], 'tool_use');
     }
     const res = lastToolResult(req);
-    return msg(req, [text(`Szkic zapisany w ${name}. ${res.slice(0, 120)}`)], 'end_turn');
+    return msg(req, [text(`Tekst zapisany w ${name}. ${res.slice(0, 120)}`)], 'end_turn');
   }
+
+  if (req.agentId === 'analityk') {
+    if (step === 0) {
+      const sq = { type: 'server_tool_use', id: `srvtoolu_mock_${++seq}`, name: 'web_search', input: { query: 'kubek termiczny 500 ml ceny hurtowe Europa 2026' } };
+      const res = { type: 'web_search_tool_result', tool_use_id: sq.id, content: [
+        { type: 'web_search_result', url: 'https://example.com/hurt/kubki-termiczne', title: '(DEMO) Kubki termiczne — hurt', encrypted_content: 'demo', page_age: '2026-11-20' },
+      ] };
+      const m = msg(req, [sq, res, text('Mam orientacyjne ceny (DEMO). Liczę marżę po wszystkich kosztach.'), tool('calculate_margin', {
+        product: 'Kubek termiczny 500 ml (DEMO)', sale_price_gross: 129, vat_rate_percent: 23, purchase_cost: 24, inbound_shipping: 4,
+        customs_duty_percent: 6.5, outbound_shipping: 12, platform_commission_percent: 9, payment_fee_percent: 1.5, payment_fixed_fee: 1,
+        return_rate_percent: 6, return_cost_per_return: 25, other_costs: 3,
+      })], 'tool_use');
+      (m.usage as any).server_tool_use = { web_search_requests: 1, web_fetch_requests: 0 };
+      return m;
+    }
+    if (step === 1) {
+      const res = lastToolResult(req);
+      return msg(req, [tool('files_write', { path: 'raporty/kubek-termiczny-marza.md', content: `# Kubek termiczny 500 ml — marża (DEMO)\n\nŹródło cen: https://example.com/hurt/kubki-termiczne (DEMO, 2026-11-20)\n\n\`\`\`json\n${res}\n\`\`\`\n` })], 'tool_use');
+    }
+    return msg(req, [text('Raport zapisany w raporty/kubek-termiczny-marza.md (DEMO: dane przykładowe).')], 'end_turn');
+  }
+
+  if (req.agentId === 'ksiegowy') {
+    if (step === 0) return msg(req, [tool('costs_status', {})], 'tool_use');
+    if (step === 1) {
+      const res = lastToolResult(req);
+      return msg(req, [tool('files_write', { path: 'finanse/koszty-dzis.md', content: `# Koszty API (DEMO)\n\n${res}\n` })], 'tool_use');
+    }
+    if (step === 2) {
+      return msg(req, [tool('board_post', { text: 'Propozycja oszczędności (DEMO): szkice obrazów robić w jakości draft, finał dopiero po akceptacji.', priority: 'niski' })], 'tool_use');
+    }
+    return msg(req, [text('Zestawienie w finanse/koszty-dzis.md, propozycja oszczędności na tablicy.')], 'end_turn');
+  }
+
   if (req.agentId === 'grafik') {
     if (step === 0) {
       return msg(req, [text('Najpierw zdjęcie produktowe.'), tool('generate_image', {

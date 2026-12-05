@@ -66,6 +66,26 @@ export async function markApprovalMessage(a: ApprovalRow): Promise<void> {
   } catch { /* wiadomość mogła zostać usunięta — bez znaczenia */ }
 }
 
+/** Przekroczony budżet: pytanie z przyciskami „zwiększ limit / zostaw” (ważne tylko tego dnia). */
+export async function sendBudgetQuestion(b: { day: string; spentUsd: number; limitUsd: number; stepUsd: number }): Promise<void> {
+  if (!telegramEnabled()) return;
+  try {
+    await api('sendMessage', {
+      chat_id: env.telegramChatId,
+      text: `💸 <b>Budżet dzienny przekroczony</b>
+Wydano ${b.spentUsd.toFixed(2)} z ${b.limitUsd.toFixed(2)} USD (${esc(b.day)}).
+Zadania niekrytyczne wstrzymane. Co robimy?`,
+      parse_mode: 'HTML',
+      reply_markup: { inline_keyboard: [[
+        { text: `➕ Zwiększ limit (+${b.stepUsd} USD)`, callback_data: `bud:raise:${b.day}` },
+        { text: '✋ Zostaw', callback_data: `bud:keep:${b.day}` },
+      ]] },
+    });
+  } catch (e: any) {
+    logAction({ type: 'error', summary: `Telegram: nie wysłano pytania o budżet (${e.message})` });
+  }
+}
+
 export interface TelegramHandlers {
   onCommandText: (text: string) => Promise<string>;
   onDecision: (id: number, decision: 'approve' | 'reject') => Promise<string>;
@@ -73,6 +93,9 @@ export interface TelegramHandlers {
   onStop: () => Promise<string>;
   onResume: () => Promise<string>;
   onStatus: () => Promise<string>;
+  onBudget: (decision: 'raise' | 'keep', day: string) => Promise<string>;
+  /** Alarm bezpieczeństwa (np. obcy czat pisze do bota). */
+  onIntruder: (chatId: string) => void;
 }
 
 const HELP = `AI City — komendy:
@@ -80,7 +103,7 @@ const HELP = `AI City — komendy:
 /status — stan, koszty, oczekujące wnioski
 /stop — AWARYJNE ZATRZYMANIE wszystkich agentów
 /wznow — wznów pracę
-Każda inna wiadomość = nowe polecenie dla Dyrektora.`;
+Każda inna wiadomość = nowe polecenie dla Szefa (Orła).`;
 
 let polling = false;
 
@@ -115,12 +138,19 @@ async function handleUpdate(u: any, h: TelegramHandlers): Promise<void> {
     const chatId = String(cq.message?.chat?.id ?? '');
     if (!owner || chatId !== owner || String(cq.from?.id) !== owner) {
       logAction({ type: 'system', summary: `Telegram: zignorowano kliknięcie z obcego czatu ${chatId}` });
+      h.onIntruder(chatId);
       await api('answerCallbackQuery', { callback_query_id: cq.id, text: 'Brak uprawnień.' }).catch(() => {});
       return;
     }
     const m = /^(ap|rj):(\d+)$/.exec(cq.data ?? '');
+    const b = /^bud:(raise|keep):(\d{4}-\d{2}-\d{2})$/.exec(cq.data ?? '');
     let reply = 'Nieznana akcja.';
     if (m) reply = await h.onDecision(Number(m[2]), m[1] === 'ap' ? 'approve' : 'reject');
+    else if (b) {
+      reply = await h.onBudget(b[1] as 'raise' | 'keep', b[2]);
+      await api('editMessageReplyMarkup', { chat_id: owner, message_id: cq.message?.message_id, reply_markup: { inline_keyboard: [] } }).catch(() => {});
+      await api('sendMessage', { chat_id: owner, text: reply }).catch(() => {});
+    }
     await api('answerCallbackQuery', { callback_query_id: cq.id, text: cut(reply, 190) }).catch(() => {});
     return;
   }
@@ -133,6 +163,7 @@ async function handleUpdate(u: any, h: TelegramHandlers): Promise<void> {
       await api('sendMessage', { chat_id: chatId, text: `Twój chat_id: ${chatId}\nWpisz go jako TELEGRAM_CHAT_ID w pliku .env i zrestartuj AI City.` }).catch(() => {});
     }
     logAction({ type: 'system', summary: `Telegram: wiadomość z nieautoryzowanego czatu ${chatId} zignorowana` });
+    if (owner) h.onIntruder(chatId); // bez TELEGRAM_CHAT_ID to zwykła konfiguracja, nie alarm
     return;
   }
   const text = String(msg.text).trim();

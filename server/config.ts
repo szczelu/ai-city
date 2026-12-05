@@ -19,8 +19,7 @@ export const env = {
   llmMode: (process.env.LLM_MODE?.trim() || (apiKey ? 'real' : 'mock')) as 'real' | 'mock',
   workspaceDir: resolveDir(process.env.WORKSPACE_DIR, 'workspace'),
   dataDir: resolveDir(process.env.DATA_DIR, 'data'),
-  agentsDir: path.join(ROOT, 'agents'),
-  configDir: path.join(ROOT, 'config'),
+  configDir: path.resolve(ROOT, process.env.CONFIG_DIR || 'config'),
   host: process.env.HOST?.trim() || '127.0.0.1',
   port: Number(process.env.PORT || 8787),
   panelPassword: process.env.PANEL_PASSWORD ?? '',
@@ -36,12 +35,13 @@ export const env = {
 };
 
 const PolicySchema = z.object({
-  budget: z.object({
-    daily_warn_pln: z.number().positive(),
-    daily_hard_pln: z.number().positive(),
-    usd_pln: z.number().positive(),
-    call_reserve_pln: z.number().min(0),
+  web: z.object({
+    max_searches_per_call: z.number().int().min(1).max(20),
+    max_fetches_per_call: z.number().int().min(1).max(20),
+    blocked_domains: z.array(z.string()),
   }),
+  disk: z.object({ min_free_gb: z.number().min(0) }),
+  waluta: z.object({ usd_pln: z.number().positive() }),
   limits: z.object({
     max_steps_per_turn: z.number().int().positive(),
     max_tool_calls_per_step: z.number().int().positive(),
@@ -60,7 +60,7 @@ export type Policy = z.infer<typeof PolicySchema>;
 const PriceSchema = z.object({
   input: z.number(), output: z.number(), cache_write: z.number(), cache_read: z.number(),
 });
-const PricingSchema = z.object({ models: z.record(z.string(), PriceSchema), default: PriceSchema });
+const PricingSchema = z.object({ models: z.record(z.string(), PriceSchema), default: PriceSchema, web_search_usd: z.number().min(0).default(0.01) });
 export type Price = z.infer<typeof PriceSchema>;
 
 /** Czytane przy każdym użyciu, żeby zmiany w plikach działały bez restartu. */
@@ -81,7 +81,7 @@ const ImagesSchema = z.object({
   max_attempts: z.number().int().min(1).max(10),
   pass_score: z.number().int().min(1).max(10),
   judge_model: z.string().min(1),
-  daily_budget_pln: z.number().positive(),
+  daily_budget_usd: z.number().positive(),
   routes: z.object({ sketch: QualitySchema, sales: QualitySchema, text_heavy: QualitySchema }),
   fallback: z.object({ openai: RouteSchema, gemini: RouteSchema }),
   prices_usd: z.record(z.string(), z.number().min(0)),

@@ -19,6 +19,8 @@
     </div>
   </header>
 
+  <div id="budget-banner" class="banner" hidden></div>
+
   <nav class="tabs" id="tabs">
     <button data-view="command" class="active">Dowodzenie</button>
     <button data-view="feed">Feed na żywo</button>
@@ -33,13 +35,14 @@
     <section id="view-command" class="view active">
       <div class="grid2">
         <div class="panel">
-          <h2>Polecenie dla Dyrektora</h2>
+          <h2>Polecenie dla Szefa (Orzeł)</h2>
           <form id="task-form">
-            <textarea id="task-text" rows="4" placeholder="Np. Przygotuj opis aukcji na Allegro dla kubka termicznego 500 ml i odpowiedź dla klienta pytającego o czas dostawy."></textarea>
+            <textarea id="task-text" rows="4" placeholder="Np. Sprawdź, czy opłaca się sprzedawać kubki termiczne 500 ml w Europie (marża po wszystkich kosztach)."></textarea>
             <div class="row"><button class="btn neon" type="submit">Dodaj polecenie</button>
+            <select id="task-prio" title="Priorytet"><option value="normalny">normalny</option><option value="wysoki">▲ wysoki</option><option value="niski">▼ niski</option></select>
             <label class="hint"><input type="checkbox" id="task-run" checked> od razu uruchom turę</label></div>
           </form>
-          <h2>Polecenia</h2>
+          <h2>Tablica zadań <span class="hint">(Twoje polecenia i zgłoszenia zespołu)</span></h2>
           <div id="tasks" class="list"></div>
         </div>
         <div class="panel">
@@ -79,13 +82,16 @@
     <section id="view-agents" class="view">
       <div class="grid2">
         <div class="panel">
-          <h2>Edytor agenta</h2>
-          <select id="agent-select"></select>
-          <textarea id="agent-yaml" class="code" rows="28" spellcheck="false"></textarea>
-          <div class="row"><button id="agent-save" class="btn neon">Zapisz</button><span id="agent-msg" class="hint"></span></div>
+          <h2>Zespół i zasady — config/agents.yaml</h2>
+          <p class="hint" id="team-rules"></p>
+          <textarea id="team-yaml" class="code" rows="34" spellcheck="false"></textarea>
+          <div class="row"><button id="team-save" class="btn neon">Zapisz</button><button id="team-reload" class="btn">Wczytaj ponownie</button><span id="team-msg" class="hint"></span></div>
+          <p class="hint">Plik jest sprawdzany przed zapisem (błędny nie zostanie zapisany). Kolejki zatwierdzeń, awaryjnego STOP i blokady folderu roboczego nie da się wyłączyć z tego pliku.</p>
         </div>
         <div class="panel">
-          <h2>Dostępne narzędzia</h2>
+          <h2>Agenci</h2>
+          <div id="team-summary" class="list"></div>
+          <h2>Dostępne narzędzia (nazwy do „uprawnienia”)</h2>
           <div id="tools" class="list"></div>
         </div>
       </div>

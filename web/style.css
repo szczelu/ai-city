@@ -94,3 +94,13 @@ dialog::backdrop { background: #000a; }
 .shot details summary { cursor: pointer; color: var(--cyan); }
 .shot details pre { white-space: pre-wrap; font-size: 12px; color: var(--muted); }
 dialog.zoom img { max-width: 100%; max-height: 80vh; display: block; margin: 0 auto; }
+
+/* pasek przekroczonego budżetu */
+.banner { margin: 0 20px 10px; padding: 10px 14px; border: 1px solid #ff2a4d; border-radius: 10px; background: #2a0d16; box-shadow: 0 0 14px #ff2a4d55; display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+.banner[hidden] { display: none; }
+/* tablica zadań: priorytety */
+.item.prio-wysoki { border-left: 3px solid #ff2a4d; }
+.item.prio-niski { opacity: .85; }
+.prio { color: #2de2ff; }
+#task-prio { width: auto; }
+code { background: #1c1c33; padding: 1px 5px; border-radius: 4px; font-size: 12px; }
