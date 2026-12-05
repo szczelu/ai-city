@@ -3,8 +3,8 @@
 Panel w przeglądarce, w którym autonomiczni agenci Claude pracują dla Twojej firmy
 (sprzedaż na Allegro, AliExpress itp.). Ty wydajesz polecenia i zatwierdzasz ważne akcje — także z telefonu (Telegram).
 
-**Stan: etap 1 (wersja minimalna)** — Dyrektor + Copywriter, pliki, kolejka zatwierdzeń, Telegram, tury ręczne,
-budżet, awaryjne zatrzymanie, pełny log.
+**Stan:** etap 1 (Dyrektor + Copywriter, pliki, kolejka zatwierdzeń, Telegram, tury ręczne, budżet, awaryjne
+zatrzymanie, pełny log) + **router obrazów** (Grafik, pętla jakości, wykresy kodem, galeria).
 
 ## Instalacja na serwerze (VPS)
 Zobacz [deploy/INSTALACJA-SERWER.md](deploy/INSTALACJA-SERWER.md): jedna komenda `sudo bash deploy/install.sh`.
@@ -41,6 +41,24 @@ Bot używa long pollingu — nie potrzeba publicznego adresu ani otwierania port
    trafiają do **kolejki zatwierdzeń** (panel + telefon).
 4. Po Twoim „Zatwierdź” akcję wykonuje kod (nie model), dokładnie w treści, którą widziałeś (suma kontrolna SHA-256).
 5. W następnej turze Dyrektor dowiaduje się o Twoich decyzjach.
+
+## Obrazy i wykresy (Grafik)
+
+Jedno narzędzie `generate_image(prompt, cel, jakość)` wybiera model według **config/images.yaml** (zmieniasz modele tam, nie w kodzie):
+
+| Cel | Model domyślny |
+|---|---|
+| `sketch`: szkice i testy | najtańszy: GPT Image, jakość low |
+| `sales`: grafiki sprzedażowe, zdjęcia produktowe | Nano Banana (Gemini API); jakość draft / standard / high = 2.5 Flash / 3.1 Flash / 3 Pro |
+| `text_heavy`: dużo tekstu na grafice | GPT Image (OpenAI API) |
+| wykresy i dane | **nie** model obrazkowy, tylko `create_chart` (Vega-Lite → PNG + SVG, dokładne liczby, źródło danych na wykresie) |
+
+- **Pętla jakości:** wygeneruj → Claude z wizją ocenia (1–10, wymagany tekst znak po znaku) → poprawiony prompt → kolejna próba;
+  maks. `max_attempts` (domyślnie 4), próg `pass_score` (8). Wszystkie próby zostają w galerii, najlepsza oznaczona ★.
+- **Limity:** osobny dzienny budżet na obrazy (`daily_budget_pln`, domyślnie 5 zł), wliczany też do ogólnego limitu 20 zł.
+- **Log:** model, prompt, ocena i koszt każdej próby (tabela `images` + feed). Koszty obrazów są **szacunkami** z cennika w YAML.
+- **Klucze:** `GEMINI_API_KEY`, `OPENAI_API_KEY` w `.env`. Brak jednego → automatycznie model zastępczy drugiego dostawcy.
+- **Sprawdzenie modeli** (na serwerze, z kluczami): `npm run images:check`. Pokazuje, które modele z YAML istnieją u dostawców.
 
 ## Bezpieczeństwo
 

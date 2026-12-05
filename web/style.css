@@ -78,3 +78,19 @@ th { color: var(--muted); font-weight: 500; }
 dialog { background: #10101c; color: var(--white); border: 1px solid var(--red); border-radius: 14px; max-width: 900px; width: 92vw; box-shadow: 0 0 40px #ff2a4d55; }
 dialog::backdrop { background: #000a; }
 .stopped-banner { background: repeating-linear-gradient(45deg, #3a0010, #3a0010 12px, #200008 12px, #200008 24px); border: 1px solid var(--red); padding: 10px 16px; border-radius: 10px; margin-bottom: 14px; font-weight: 700; }
+
+/* Galeria */
+.gallery { display: flex; flex-direction: column; gap: 18px; }
+.job { border: 1px solid var(--line); border-radius: 12px; padding: 12px; background: #0d0d1a; }
+.job-head { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin-bottom: 10px; font-size: 13px; color: var(--muted); }
+.job-head b { color: var(--white); font-size: 15px; }
+.shots { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px; }
+.shot { border: 1px solid var(--line); border-radius: 10px; overflow: hidden; background: #08080f; }
+.shot.chosen { border-color: var(--yellow); box-shadow: 0 0 14px #ffd23f55; }
+.shot img { width: 100%; aspect-ratio: 1 / 1; object-fit: contain; background: #fff1; display: block; cursor: zoom-in; }
+.shot .cap { padding: 8px 10px; font-size: 12px; }
+.score { font-weight: 800; font-size: 15px; }
+.score.ok { color: var(--green); } .score.mid { color: var(--yellow); } .score.bad { color: var(--red); }
+.shot details summary { cursor: pointer; color: var(--cyan); }
+.shot details pre { white-space: pre-wrap; font-size: 12px; color: var(--muted); }
+dialog.zoom img { max-width: 100%; max-height: 80vh; display: block; margin: 0 auto; }

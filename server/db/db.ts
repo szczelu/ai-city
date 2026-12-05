@@ -47,6 +47,18 @@ CREATE TABLE IF NOT EXISTS approvals (
   reported INTEGER NOT NULL DEFAULT 0, telegram_message_id INTEGER
 );
 
+-- Obrazy i wykresy: każda próba z pętli jakości (model, prompt, ocena, koszt)
+CREATE TABLE IF NOT EXISTS images (
+  id INTEGER PRIMARY KEY, ts TEXT NOT NULL, day TEXT NOT NULL, job_id TEXT NOT NULL,
+  turn_id INTEGER, agent_id TEXT, purpose TEXT NOT NULL, quality TEXT NOT NULL,
+  provider TEXT NOT NULL, model TEXT NOT NULL, attempt INTEGER NOT NULL,
+  brief TEXT, prompt TEXT NOT NULL, path TEXT NOT NULL,
+  score INTEGER, critique TEXT, passed INTEGER NOT NULL DEFAULT 0, chosen INTEGER NOT NULL DEFAULT 0,
+  cost_usd REAL NOT NULL DEFAULT 0, mock INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS images_day ON images(day);
+CREATE INDEX IF NOT EXISTS images_job ON images(job_id);
+
 CREATE TABLE IF NOT EXISTS memory (
   id INTEGER PRIMARY KEY, agent_id TEXT NOT NULL, ts TEXT NOT NULL,
   kind TEXT NOT NULL, content TEXT NOT NULL, archived INTEGER NOT NULL DEFAULT 0

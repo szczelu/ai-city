@@ -7,13 +7,15 @@ import { env, ROOT } from '../config.ts';
 import { decide, getApproval, listApprovals } from '../approvals/queue.ts';
 import { getAgent, getAgentYaml, listAgents, saveAgentYaml } from '../core/agentsConfig.ts';
 import { logAction, recentActions } from '../core/audit.ts';
-import { budgetStatus, costReport } from '../core/costs.ts';
+import { budgetStatus, costReport, imageBudgetStatus } from '../core/costs.ts';
 import { bus, emit } from '../core/events.ts';
 import { isStopped, resumeAll, stopAll } from '../core/killSwitch.ts';
 import { isMock } from '../core/llm.ts';
 import { memoryForUi } from '../core/memory.ts';
 import { createTask, currentTurn, listTasks, listTurns, runTurn } from '../core/orchestrator.ts';
-import { safeReadFile } from '../security/pathGuard.ts';
+import { safeReadBytes, safeReadFile } from '../security/pathGuard.ts';
+import { listImages } from '../images/router.ts';
+import { imageMock } from '../images/providers.ts';
 import { listWorkspace } from '../tools/files.ts';
 import { toolCatalog, toolNames } from '../tools/index.ts';
 import { telegramEnabled } from '../notify/telegram.ts';
@@ -46,6 +48,8 @@ export function stateSnapshot() {
     stopped: isStopped(),
     turnRunning: currentTurn(),
     budget: budgetStatus(),
+    imageBudget: imageBudgetStatus(),
+    imageMode: imageMock() ? 'mock' : 'real',
     pendingApprovals: listApprovals('pending').length,
     telegram: telegramEnabled(),
     agents: listAgents().map((a) => ({ id: a.id, name: a.name, role: a.role, avatar: a.avatar, color: a.color, enabled: a.enabled, model: a.model })),
@@ -119,6 +123,21 @@ export async function buildServer(): Promise<FastifyInstance> {
   // ── Pliki workspace (tylko odczyt z panelu) ──
   app.get<{ Querystring: { dir?: string } }>('/api/files', async (req) => listWorkspace(req.query.dir ?? '', true, 1000));
   app.get<{ Querystring: { path: string } }>('/api/files/content', async (req) => safeReadFile(env.workspaceDir, String(req.query.path ?? ''), 500_000));
+
+  // Podgląd obrazów z workspace (tylko obrazy; SVG bez możliwości uruchamiania skryptów)
+  const MIME: Record<string, string> = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', webp: 'image/webp', svg: 'image/svg+xml' };
+  app.get<{ Querystring: { path: string } }>('/api/files/raw', async (req, reply) => {
+    const p = String(req.query.path ?? '');
+    const mime = MIME[p.split('.').pop()?.toLowerCase() ?? ''];
+    if (!mime) return reply.code(415).send({ error: 'Podgląd tylko dla obrazów' });
+    const buf = safeReadBytes(env.workspaceDir, p, 30_000_000);
+    reply.header('content-type', mime).header('content-security-policy', "default-src 'none'; style-src 'unsafe-inline'; sandbox")
+      .header('x-content-type-options', 'nosniff').header('cache-control', 'private, max-age=3600');
+    return reply.send(buf);
+  });
+
+  // ── Galeria ──
+  app.get('/api/images', async () => listImages(300));
 
   // ── Agenci ──
   app.get('/api/agents', async () => listAgents());

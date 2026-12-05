@@ -27,6 +27,12 @@ export const env = {
   telegramToken: process.env.TELEGRAM_BOT_TOKEN?.trim() ?? '',
   telegramChatId: process.env.TELEGRAM_CHAT_ID?.trim() ?? '',
   telegramApiBase: process.env.TELEGRAM_API_BASE?.trim() || 'https://api.telegram.org',
+  openaiKey: process.env.OPENAI_API_KEY?.trim() ?? '',
+  geminiKey: process.env.GEMINI_API_KEY?.trim() ?? '',
+  openaiBase: process.env.OPENAI_BASE_URL?.trim() || 'https://api.openai.com/v1',
+  geminiBase: process.env.GEMINI_BASE_URL?.trim() || 'https://generativelanguage.googleapis.com/v1beta',
+  imageMode: (process.env.IMAGE_MODE?.trim()
+    || (process.env.OPENAI_API_KEY?.trim() || process.env.GEMINI_API_KEY?.trim() ? 'real' : 'mock')) as 'real' | 'mock',
 };
 
 const PolicySchema = z.object({
@@ -66,4 +72,26 @@ export function policy(): Policy {
 export function pricing(): z.infer<typeof PricingSchema> {
   const raw = YAML.parse(fs.readFileSync(path.join(env.configDir, 'pricing.yaml'), 'utf8'));
   return PricingSchema.parse(raw);
+}
+
+const ProviderSchema = z.enum(['openai', 'gemini']);
+const RouteSchema = z.object({ provider: ProviderSchema, model: z.string().min(1), quality: z.enum(['low', 'medium', 'high']).optional() });
+const QualitySchema = z.object({ draft: RouteSchema, standard: RouteSchema, high: RouteSchema });
+const ImagesSchema = z.object({
+  max_attempts: z.number().int().min(1).max(10),
+  pass_score: z.number().int().min(1).max(10),
+  judge_model: z.string().min(1),
+  daily_budget_pln: z.number().positive(),
+  routes: z.object({ sketch: QualitySchema, sales: QualitySchema, text_heavy: QualitySchema }),
+  fallback: z.object({ openai: RouteSchema, gemini: RouteSchema }),
+  prices_usd: z.record(z.string(), z.number().min(0)),
+  default_price_usd: z.number().min(0),
+  charts: z.object({ width: z.number().int(), height: z.number().int(), background: z.string(), colors: z.array(z.string()).min(1) }),
+});
+export type ImagesConfig = z.infer<typeof ImagesSchema>;
+export type ImageRoute = z.infer<typeof RouteSchema>;
+
+export function imagesConfig(): ImagesConfig {
+  const raw = YAML.parse(fs.readFileSync(path.join(env.configDir, 'images.yaml'), 'utf8'));
+  return ImagesSchema.parse(raw);
 }

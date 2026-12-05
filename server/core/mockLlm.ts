@@ -51,6 +51,20 @@ export async function mockCreateMessage(req: LlmRequest, signal: AbortSignal): P
     const t = setTimeout(r, 250);
     signal.addEventListener('abort', () => { clearTimeout(t); j(signal.reason); }, { once: true });
   });
+  if (req.jsonSchema) {
+    // Ocena obrazu (Claude z wizją) w trybie demo: pierwsza próba słaba, następne dobre.
+    // MOCK_JUDGE_SCORES="5,5,9" pozwala testom ustawić własne oceny kolejnych prób.
+    const attempt = Number(/Próba nr (\d+)/.exec(firstUserText(req))?.[1] ?? 1);
+    const scripted = process.env.MOCK_JUDGE_SCORES?.split(',').map(Number);
+    const score = scripted ? scripted[Math.min(attempt, scripted.length) - 1] : attempt === 1 ? 6 : 9;
+    const verdict = {
+      score, matches_prompt: score >= 8, text_correct: score >= 8,
+      defects: score >= 8 ? [] : ['(DEMO) produkt zbyt mały w kadrze', '(DEMO) za ciemne tło'],
+      improved_prompt: `${firstUserText(req).match(/PROMPT:\n([\s\S]*?)\n\n/)?.[1] ?? 'obraz'} — produkt na pierwszym planie, jasne tło, miękkie światło (poprawka ${attempt})`,
+      verdict: score >= 8 ? 'Bardzo dobry (DEMO)' : 'Do poprawy (DEMO)',
+    };
+    return msg(req, [text(JSON.stringify(verdict))], 'end_turn');
+  }
   if (!req.tools.length) {
     // streszczanie pamięci
     return msg(req, [text('Streszczenie (demo): agent wykonał serię zadań copywriterskich i organizacyjnych.')], 'end_turn');
@@ -60,15 +74,19 @@ export async function mockCreateMessage(req: LlmRequest, signal: AbortSignal): P
 
   if (req.agentId === 'dyrektor') {
     const ownerTask = (/Polecenie #\d+[^:]*:\s*(.+)/.exec(task)?.[1] ?? task).slice(0, 300);
+    const visual = /grafik|obraz|zdjęci|wykres|baner|miniatur/i.test(ownerTask);
     if (step === 0) {
       return msg(req, [
-        text('Przyjąłem polecenie. Przekazuję je Copywriterowi.'),
-        tool('delegate_task', { agent_id: 'copywriter', task: `Na podstawie polecenia właściciela: „${ownerTask}” przygotuj krótki tekst i projekt wiadomości do klienta. Tekst zapisz w folderze teksty/.` }),
+        text(visual ? 'Przyjąłem polecenie. To zadanie dla Grafika.' : 'Przyjąłem polecenie. Przekazuję je Copywriterowi.'),
+        visual
+          ? tool('delegate_task', { agent_id: 'grafik', task: `Na podstawie polecenia właściciela: „${ownerTask}” przygotuj grafikę sprzedażową oraz wykres. Zapisz w workspace.` })
+          : tool('delegate_task', { agent_id: 'copywriter', task: `Na podstawie polecenia właściciela: „${ownerTask}” przygotuj krótki tekst i projekt wiadomości do klienta. Tekst zapisz w folderze teksty/.` }),
       ], 'tool_use');
     }
     if (step === 1) {
       const res = lastToolResult(req);
-      return msg(req, [tool('report_to_owner', { summary: `Tura (DEMO). Copywriter wykonał zadanie: ${res.slice(0, 400)}\nNastępny krok: Twoja decyzja w kolejce zatwierdzeń.` })], 'tool_use');
+      const who = visual ? 'Grafik' : 'Copywriter';
+      return msg(req, [tool('report_to_owner', { summary: `Tura (DEMO). ${who} wykonał zadanie: ${res.slice(0, 600)}\nNastępny krok: ${visual ? 'obejrzyj wyniki w Galerii.' : 'Twoja decyzja w kolejce zatwierdzeń.'}` })], 'tool_use');
     }
     return msg(req, [text('Raport wysłany. Kończę turę.')], 'end_turn');
   }
@@ -93,6 +111,24 @@ export async function mockCreateMessage(req: LlmRequest, signal: AbortSignal): P
     }
     const res = lastToolResult(req);
     return msg(req, [text(`Szkic zapisany w ${name}. ${res.slice(0, 120)}`)], 'end_turn');
+  }
+  if (req.agentId === 'grafik') {
+    if (step === 0) {
+      return msg(req, [text('Najpierw zdjęcie produktowe.'), tool('generate_image', {
+        prompt: 'Professional product photo of a matte black 500 ml stainless steel thermal mug on a light oak table, soft morning window light, shallow depth of field, clean minimal background, 50mm lens, high detail',
+        brief: 'Główne zdjęcie oferty na Allegro: produkt dobrze widoczny, realistyczny, jasne i czyste tło.',
+        purpose: 'sales', quality: 'standard', aspect: '1:1', name: 'kubek-termiczny-glowne',
+      })], 'tool_use');
+    }
+    if (step === 1) {
+      return msg(req, [text('Teraz wykres.'), tool('create_chart', {
+        name: 'sprzedaz-demo', title: 'Sprzedaż kubków (DANE PRZYKŁADOWE)', chart_type: 'bar',
+        data: [{ label: 'wrz', value: 120 }, { label: 'paź', value: 185 }, { label: 'lis', value: 240 }, { label: 'gru', value: 310 }],
+        x_label: 'Miesiąc', y_label: 'Sprzedaż', unit: 'szt.', source: 'dane demonstracyjne (tryb DEMO)',
+      })], 'tool_use');
+    }
+    const res = lastToolResult(req);
+    return msg(req, [text(`Gotowe. ${res}`)], 'end_turn');
   }
   return msg(req, [text(`(DEMO) Agent ${req.agentId} nie ma scenariusza testowego.`)], 'end_turn');
 }

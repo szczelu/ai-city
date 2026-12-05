@@ -13,6 +13,9 @@ if ! command -v node >/dev/null || [ "$(node -p 'process.versions.node.split("."
   apt-get install -y nodejs
 fi
 
+echo "== Czcionki do wykresów (polskie znaki) =="
+apt-get install -y fonts-dejavu-core >/dev/null
+
 echo "== 2/5 Użytkownik systemowy 'aicity' (bez logowania) =="
 id aicity >/dev/null 2>&1 || useradd --system --create-home --home-dir /home/aicity --shell /usr/sbin/nologin aicity
 

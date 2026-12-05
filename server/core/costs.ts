@@ -1,4 +1,4 @@
-import { policy, pricing } from '../config.ts';
+import { imagesConfig, policy, pricing } from '../config.ts';
 import { getDb, getSetting, nowIso, setSetting } from '../db/db.ts';
 import { logAction } from './audit.ts';
 import { emit } from './events.ts';
@@ -28,9 +28,54 @@ export function usdToPln(usd: number): number {
   return usd * policy().budget.usd_pln;
 }
 
+export class ImageBudgetError extends Error {
+  constructor(msg: string) { super(msg); this.name = 'ImageBudgetError'; }
+}
+
+export function imageSpentTodayUsd(day = warsawDate()): number {
+  return (getDb().prepare('SELECT COALESCE(SUM(cost_usd),0) AS s FROM images WHERE day = ?').get(day) as { s: number }).s;
+}
+
+/** Łączne koszty dnia: model językowy + obrazy. */
 export function spentTodayUsd(day = warsawDate()): number {
   const row = getDb().prepare('SELECT COALESCE(SUM(cost_usd),0) AS s FROM llm_usage WHERE day = ?').get(day) as { s: number };
-  return row.s;
+  return row.s + imageSpentTodayUsd(day);
+}
+
+export function imageBudgetStatus() {
+  const spentPln = usdToPln(imageSpentTodayUsd());
+  const limitPln = imagesConfig().daily_budget_pln;
+  return { spentPln, limitPln, remainingPln: Math.max(0, limitPln - spentPln) };
+}
+
+/**
+ * Przed wygenerowaniem obrazu: sprawdza limit obrazów ORAZ limit ogólny, z kosztem tego obrazu.
+ * Limit obrazów → ImageBudgetError (narzędzie kończy się łagodnie); limit ogólny → BudgetError (stop tury).
+ */
+export function assertImageBudget(nextCostUsd: number): void {
+  assertBudget();
+  const next = usdToPln(nextCostUsd);
+  const img = imageBudgetStatus();
+  if (img.spentPln + next > img.limitPln) {
+    throw new ImageBudgetError(`Dzienny limit na obrazy: wydano ${img.spentPln.toFixed(2)} z ${img.limitPln} zł, kolejny obraz kosztowałby ok. ${next.toFixed(2)} zł.`);
+  }
+  const all = budgetStatus();
+  if (all.spentPln + next > all.hardPln) {
+    throw new BudgetError(`Obraz przekroczyłby dzienny budżet (${all.spentPln.toFixed(2)} + ${next.toFixed(2)} > ${all.hardPln} zł).`);
+  }
+}
+
+/** Po zapisaniu kosztu obrazu: ostrzeżenia na telefon jak przy modelu językowym. */
+export function afterImageCost(): void {
+  const s = budgetStatus();
+  const warnKey = `budget_warn_notified_${s.day}`;
+  if (s.spentPln >= s.warnPln && !getSetting(warnKey)) {
+    setSetting(warnKey, '1');
+    const msg = `⚠️ Koszty dziś: ${s.spentPln.toFixed(2)} zł (próg ostrzeżenia ${s.warnPln} zł, twardy limit ${s.hardPln} zł).`;
+    logAction({ type: 'budget', summary: msg });
+    notifier(msg);
+  }
+  emit({ type: 'state' });
 }
 
 export function budgetStatus() {
@@ -93,5 +138,10 @@ export function costReport(days = 14) {
     FROM llm_usage WHERE day = ? GROUP BY agent_id, model ORDER BY cost_usd DESC`).all(warsawDate());
   const byDay = db.prepare(`SELECT day, SUM(cost_usd) AS cost_usd, SUM(input_tokens + output_tokens + cache_read_tokens + cache_write_tokens) AS tokens, COUNT(*) AS calls
     FROM llm_usage GROUP BY day ORDER BY day DESC LIMIT ?`).all(days);
-  return { budget: budgetStatus(), byAgent, byDay };
+  const images = db.prepare(`SELECT provider, model, COUNT(*) AS count, SUM(cost_usd) AS cost_usd, SUM(mock) AS mock
+    FROM images WHERE day = ? AND provider != 'code' GROUP BY provider, model ORDER BY cost_usd DESC`).all(warsawDate());
+  const imageDays = db.prepare(`SELECT day, SUM(cost_usd) AS cost_usd FROM images GROUP BY day`).all() as { day: string; cost_usd: number }[];
+  const imgByDay = new Map(imageDays.map((r) => [r.day, r.cost_usd]));
+  const dayRows = (byDay as { day: string; cost_usd: number }[]).map((r) => ({ ...r, image_cost_usd: imgByDay.get(r.day) ?? 0 }));
+  return { budget: budgetStatus(), imageBudget: imageBudgetStatus(), byAgent, byDay: dayRows, images };
 }

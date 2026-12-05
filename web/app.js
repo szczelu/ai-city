@@ -35,6 +35,7 @@ async function loadState() {
   $('#status').innerHTML = [
     `<span class="pill ${state.mode === 'mock' ? 'warn' : 'ok'}">${state.mode === 'mock' ? 'TRYB DEMO' : 'Claude API'}</span>`,
     `<span class="pill ${cls}">Dziś ${zl(b.spentPln)} / ${b.hardPln} zł<span class="meter"><i style="width:${pct}%"></i></span></span>`,
+    `<span class="pill ${state.imageBudget.spentPln >= state.imageBudget.limitPln ? 'bad' : 'ok'}">Obrazy ${zl(state.imageBudget.spentPln)} / ${state.imageBudget.limitPln} zł${state.imageMode === 'mock' ? ' · DEMO' : ''}</span>`,
     `<span class="pill ${state.telegram ? 'ok' : 'warn'}">Telegram: ${state.telegram ? 'połączony' : 'wyłączony'}</span>`,
     state.turnRunning ? `<span class="pill ok">⚙ Tura #${state.turnRunning} trwa…</span>` : '',
     state.stopped ? `<span class="pill bad">⛔ ZATRZYMANO</span>` : '',
@@ -121,6 +122,41 @@ $('#approvals').addEventListener('click', async (e) => {
   loadApprovals(); loadState();
 });
 
+// ───────── Galeria ─────────
+const PURPOSE_PL = { sketch: 'szkic', sales: 'sprzedażowa', text_heavy: 'z tekstem', chart: 'wykres' };
+const imgUrl = (p) => `/api/files/raw?path=${encodeURIComponent(p)}`;
+async function loadGallery() {
+  const rows = await api('/api/images');
+  const jobs = new Map();
+  for (const r of rows) { if (!jobs.has(r.job_id)) jobs.set(r.job_id, []); jobs.get(r.job_id).push(r); }
+  $('#gallery').innerHTML = [...jobs.values()].map((shots) => {
+    shots.sort((a, b) => a.attempt - b.attempt);
+    const f = shots[0];
+    const cost = shots.reduce((s, x) => s + x.cost_usd, 0);
+    return `<div class="job"><div class="job-head"><b>${esc(f.brief ?? '')}</b>
+      <span class="tag">${esc(PURPOSE_PL[f.purpose] ?? f.purpose)}</span><span>${esc(f.provider)}/${esc(f.model)}</span>
+      <span>${shots.length} ${shots.length === 1 ? 'próba' : 'próby'}</span><span>${zl(cost * usdPln)}</span><span>${esc(f.agent_id ?? '')} · ${fmtDate(f.ts)}</span>${f.mock ? '<span class="tag pending">DEMO</span>' : ''}</div>
+      <div class="shots">${shots.map((x) => {
+        const c = x.critique ? JSON.parse(x.critique) : null;
+        const cls = x.score == null ? '' : x.score >= 8 ? 'ok' : x.score >= 6 ? 'mid' : 'bad';
+        return `<div class="shot ${x.chosen ? 'chosen' : ''}"><img src="${imgUrl(x.path)}" alt="" loading="lazy" data-zoom="${esc(x.path)}">
+          <div class="cap">${x.chosen ? '★ ' : ''}${f.purpose === 'chart' ? 'wykres' : `Próba ${x.attempt}`} ${x.score != null ? `· <span class="score ${cls}">${x.score}/10</span>` : ''}
+          ${c ? `<div class="hint">${esc(c.verdict)}</div>` : ''}
+          <details><summary>prompt i uwagi</summary><pre>${esc(x.prompt)}${c && c.defects?.length ? '\n\nWady: ' + esc(c.defects.join('; ')) : ''}\n\nPlik: ${esc(x.path)}</pre></details></div></div>`;
+      }).join('')}</div></div>`;
+  }).join('') || '<p class="hint">Jeszcze nie ma obrazów. Poproś Dyrektora np. o zdjęcie produktu albo wykres.</p>';
+}
+$('#gallery').addEventListener('click', (e) => {
+  const img = e.target.closest('[data-zoom]');
+  if (!img) return;
+  const d = document.createElement('dialog');
+  d.className = 'zoom';
+  d.innerHTML = `<img src="${imgUrl(img.dataset.zoom)}" alt=""><form method="dialog"><button class="btn">Zamknij</button></form>`;
+  document.body.appendChild(d);
+  d.addEventListener('close', () => d.remove());
+  d.showModal();
+});
+
 // ───────── Pliki ─────────
 async function loadFiles() {
   const files = await api('/api/files');
@@ -131,8 +167,12 @@ async function loadFiles() {
 $('#files').addEventListener('click', async (e) => {
   const el = e.target.closest('[data-file]');
   if (!el) return;
-  const r = await api(`/api/files/content?path=${encodeURIComponent(el.dataset.file)}`);
   $('#file-title').textContent = el.dataset.file;
+  if (/\.(png|jpe?g|webp|svg)$/i.test(el.dataset.file)) {
+    $('#file-content').innerHTML = `<img src="${imgUrl(el.dataset.file)}" alt="" style="max-width:100%">`;
+    return;
+  }
+  const r = await api(`/api/files/content?path=${encodeURIComponent(el.dataset.file)}`);
   $('#file-content').textContent = r.text + (r.truncated ? '\n\n[…ucięto]' : '');
 });
 
@@ -172,13 +212,16 @@ async function loadCosts() {
     <h2>Dziś wg agenta i modelu</h2>
     <table><tr><th>Agent</th><th>Model</th><th>Wywołania</th><th>Tokeny we</th><th>Cache odczyt</th><th>Tokeny wy</th><th>Koszt</th></tr>
     ${c.byAgent.map((r) => `<tr><td>${esc(r.agent_id)}</td><td>${esc(r.model)}</td><td>${r.calls}</td><td>${r.input_tokens}</td><td>${r.cache_read_tokens}</td><td>${r.output_tokens}</td><td>${zl(r.cost_usd * usdPln)}</td></tr>`).join('')}</table>
+    <h2>Obrazy dziś (limit ${c.imageBudget.limitPln} zł, wydano ${zl(c.imageBudget.spentPln)})</h2>
+    <table><tr><th>Dostawca</th><th>Model</th><th>Obrazy</th><th>Koszt (szacunek)</th></tr>
+    ${c.images.map((r) => `<tr><td>${esc(r.provider)}</td><td>${esc(r.model)}${r.mock ? ' <span class="tag pending">DEMO</span>' : ''}</td><td>${r.count}</td><td>${zl(r.cost_usd * usdPln)}</td></tr>`).join('') || '<tr><td colspan="4" class="hint">brak</td></tr>'}</table>
     <h2>Ostatnie dni</h2>
-    <table><tr><th>Dzień</th><th>Wywołania</th><th>Tokeny</th><th>Koszt</th></tr>
-    ${c.byDay.map((r) => `<tr><td>${esc(r.day)}</td><td>${r.calls}</td><td>${r.tokens}</td><td>${zl(r.cost_usd * usdPln)}</td></tr>`).join('')}</table>`;
+    <table><tr><th>Dzień</th><th>Wywołania modelu</th><th>Tokeny</th><th>Koszt tekst</th><th>Koszt obrazy</th></tr>
+    ${c.byDay.map((r) => `<tr><td>${esc(r.day)}</td><td>${r.calls}</td><td>${r.tokens}</td><td>${zl(r.cost_usd * usdPln)}</td><td>${zl(r.image_cost_usd * usdPln)}</td></tr>`).join('')}</table>`;
 }
 
 // ───────── Zakładki, odświeżanie, SSE ─────────
-const loaders = { command: loadTasks, feed: loadFeed, approvals: loadApprovals, files: loadFiles, agents: loadAgentsEditor, costs: loadCosts };
+const loaders = { command: loadTasks, feed: loadFeed, approvals: loadApprovals, gallery: loadGallery, files: loadFiles, agents: loadAgentsEditor, costs: loadCosts };
 let current = 'command';
 $('#tabs').addEventListener('click', (e) => {
   const b = e.target.closest('button[data-view]');

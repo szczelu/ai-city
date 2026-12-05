@@ -12,6 +12,8 @@ export interface LlmRequest {
   tools: Anthropic.Beta.BetaTool[];
   effort: Effort;
   maxTokens: number;
+  /** Wymuszony format odpowiedzi (structured outputs, JSON Schema). */
+  jsonSchema?: Record<string, unknown>;
 }
 
 let client: Anthropic | null = null;
@@ -32,7 +34,10 @@ export async function createMessage(req: LlmRequest, signal: AbortSignal): Promi
     system: [{ type: 'text', text: req.system }],
     messages: req.messages,
     ...(req.tools.length ? { tools: req.tools } : {}),
-    output_config: { effort: req.effort },
+    output_config: {
+      effort: req.effort,
+      ...(req.jsonSchema ? { format: { type: 'json_schema' as const, schema: req.jsonSchema } } : {}),
+    },
     cache_control: { type: 'ephemeral' },
     ...(useFallback ? { betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default' as const } : {}),
   }, { signal });

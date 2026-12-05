@@ -1,0 +1,51 @@
+# ── Router modeli obrazkowych ─────────────────────────────────────────
+# Zmieniasz modele TUTAJ — kod się nie zmienia. Zmiany działają od następnego obrazu.
+# Nazwy modeli i ceny sprawdź na serwerze komendą:  npm run images:check
+# (ceny poniżej to szacunki z zestawień cen z 2026 r.; oficjalne cenniki:
+#  Google: ai.google.dev/gemini-api/docs/pricing, OpenAI: platform.openai.com/docs/pricing)
+
+max_attempts: 4               # pętla jakości: maks. prób na jedno zadanie
+pass_score: 8                 # ocena 1–10 od Claude z wizją; od tej wartości obraz jest "bardzo dobry"
+judge_model: claude-sonnet-5-5
+daily_budget_pln: 5           # osobny dzienny limit na obrazy (liczy się też do ogólnego limitu z policy.yaml)
+
+# cel → jakość → model.  Cele:
+#   sketch     – szkice i testy: najtańszy model
+#   sales      – grafiki sprzedażowe i zdjęcia produktowe: Nano Banana (Gemini API)
+#   text_heavy – grafiki z dużą ilością tekstu: GPT Image (OpenAI API)
+#   (wykresy NIE idą do modeli obrazkowych — narzędzie create_chart rysuje je kodem)
+routes:
+  sketch:
+    draft:    { provider: openai, model: gpt-image-2, quality: low }
+    standard: { provider: openai, model: gpt-image-2, quality: low }
+    high:     { provider: openai, model: gpt-image-2, quality: low }
+  sales:
+    draft:    { provider: gemini, model: gemini-2.5-flash-image }
+    standard: { provider: gemini, model: gemini-3.1-flash-image }
+    high:     { provider: gemini, model: gemini-3-pro-image }
+  text_heavy:
+    draft:    { provider: openai, model: gpt-image-2, quality: low }
+    standard: { provider: openai, model: gpt-image-2, quality: medium }
+    high:     { provider: openai, model: gpt-image-2, quality: high }
+
+# Gdy brakuje klucza do dostawcy z trasy, użyj zastępczego modelu innego dostawcy (zapisywane w logu).
+fallback:
+  openai: { provider: gemini, model: gemini-3.1-flash-image }
+  gemini: { provider: openai, model: gpt-image-2, quality: medium }
+
+# Szacunkowy koszt 1 obrazu (ok. 1024×1024) w USD: "dostawca/model[/jakość]"
+prices_usd:
+  openai/gpt-image-2/low: 0.006
+  openai/gpt-image-2/medium: 0.06      # szacunek ostrożny — zweryfikuj
+  openai/gpt-image-2/high: 0.25        # szacunek ostrożny — zweryfikuj
+  gemini/gemini-2.5-flash-image: 0.039
+  gemini/gemini-3.1-flash-image: 0.067
+  gemini/gemini-3-pro-image: 0.134
+default_price_usd: 0.25                # nieznany model: liczymy ostrożnie
+
+# Wygląd wykresów (create_chart)
+charts:
+  width: 900
+  height: 500
+  background: "#ffffff"
+  colors: ["#d4213d", "#1f2a44", "#2d9cdb", "#f2b134", "#27ae60", "#8e44ad"]

@@ -2,4 +2,5 @@
 import './files.ts';
 import './outbox.ts';
 import './team.ts';
+import './images.ts';
 export * from './registry.ts';

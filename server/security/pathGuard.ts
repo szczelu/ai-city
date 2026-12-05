@@ -88,3 +88,26 @@ export function safeWriteFile(root: string, userPath: string, content: string, m
 export function relativeToWorkspace(root: string, abs: string): string {
   return path.relative(fs.realpathSync(root), abs).split(path.sep).join('/');
 }
+
+/** Zapis binarny (obrazy) — te same zabezpieczenia co przy tekście. */
+export function safeWriteBytes(root: string, userPath: string, bytes: Buffer, maxBytes: number): string {
+  if (bytes.length > maxBytes) throw new PathGuardError(`Plik za duży (${bytes.length} B, limit ${maxBytes} B).`);
+  const abs = safeWriteFile(root, userPath, '', maxBytes); // tworzy katalogi i pusty plik z kontrolą dowiązań
+  const fd = fs.openSync(abs, fs.constants.O_WRONLY | fs.constants.O_TRUNC | O_NOFOLLOW);
+  try { fs.writeSync(fd, bytes); } finally { fs.closeSync(fd); }
+  return abs;
+}
+
+/** Odczyt binarny (podgląd obrazów w panelu). */
+export function safeReadBytes(root: string, userPath: string, maxBytes: number): Buffer {
+  const abs = resolveInWorkspace(root, userPath);
+  const fd = fs.openSync(abs, fs.constants.O_RDONLY | O_NOFOLLOW);
+  try {
+    const st = fs.fstatSync(fd);
+    if (!st.isFile()) throw new PathGuardError('To nie jest zwykły plik.');
+    if (st.size > maxBytes) throw new PathGuardError('Plik za duży do podglądu.');
+    const buf = Buffer.alloc(st.size);
+    fs.readSync(fd, buf, 0, st.size, 0);
+    return buf;
+  } finally { fs.closeSync(fd); }
+}

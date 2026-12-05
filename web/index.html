@@ -23,6 +23,7 @@
     <button data-view="command" class="active">Dowodzenie</button>
     <button data-view="feed">Feed na żywo</button>
     <button data-view="approvals">Zatwierdzenia <span class="badge" id="badge-approvals"></span></button>
+    <button data-view="gallery">Galeria</button>
     <button data-view="files">Pliki</button>
     <button data-view="agents">Agenci</button>
     <button data-view="costs">Koszty</button>
@@ -57,6 +58,14 @@
         <h2>Kolejka zatwierdzeń</h2>
         <p class="hint">Każda akcja ze skutkiem na zewnątrz czeka tutaj (i na Twoim telefonie). Zatwierdzona akcja wykonuje się dokładnie w tej treści, którą widzisz.</p>
         <div id="approvals" class="list"></div>
+      </div>
+    </section>
+
+    <section id="view-gallery" class="view">
+      <div class="panel">
+        <h2>Galeria obrazów i wykresów</h2>
+        <p class="hint">Każda próba z pętli jakości: model, prompt, ocena Claude (1–10) i koszt. ★ = wybrana najlepsza wersja.</p>
+        <div id="gallery" class="gallery"></div>
       </div>
     </section>
 
